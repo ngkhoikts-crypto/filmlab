@@ -112,26 +112,45 @@ input[type=range].changed::-webkit-slider-thumb{background:var(--acc)}
 
 /* ---------- Phone / narrow layout ---------- */
 @media (max-width: 860px){
-  #app{grid-template-columns:1fr;grid-template-rows:50px minmax(0,1fr) auto auto;
+  #app{grid-template-columns:minmax(0,1fr);grid-template-rows:50px minmax(0,1fr) auto auto;
     grid-template-areas:"top" "view" "lib" "panel"; height:100dvh}
   #topbar{padding:0 8px}
   .brand span{display:none}
   .btn .lbl{display:none}
   .btn{padding:8px 11px}
   #btnExport .lbl{display:inline}
-  #library{border-right:0;border-top:1px solid var(--line)}
+  #library{border-right:0;border-top:1px solid var(--line);min-width:0}
   .lib-head{flex-direction:row;align-items:center;justify-content:space-between;padding:5px 8px}
-  #strip{display:flex;overflow-x:auto;overflow-y:hidden;padding:6px 8px;gap:6px}
+  #strip{display:flex;overflow-x:auto;overflow-y:hidden;padding:6px 8px 4px;gap:6px;min-width:0;
+    scrollbar-width:thin;scrollbar-color:#6a6a72 transparent;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain}
+  #strip::-webkit-scrollbar{height:5px}
+  #strip::-webkit-scrollbar-thumb{background:#6a6a72;border-radius:3px}
   .thumb{flex:none;width:62px;height:62px}
-  #panel{border-left:0;height:38dvh;min-height:240px}
+  #panel{border-left:0;height:38dvh;min-height:240px;min-width:0}
   #tabs button{padding:10px 2px;font-size:13px}
   .pgrid{grid-template-columns:repeat(4,1fr)}
   .pc-only{display:none}
   .thumb .badge{display:none}
   #preview{max-width:100%;max-height:100%}
-  input[type=range]::-webkit-slider-thumb{width:20px;height:20px;margin-top:-8.5px}
+  input[type=range]::-webkit-slider-thumb{width:22px;height:22px;margin-top:-9.5px}
 }
-@media (max-width: 860px) and (orientation: landscape){
-  #app{grid-template-columns:1fr 46%;grid-template-rows:44px 1fr auto;grid-template-areas:"top top" "view panel" "lib panel"}
-  #panel{height:auto;border-left:1px solid var(--line)}
+/* phone held sideways: thumbnails in their own vertical column on the left */
+@media (max-width: 960px) and (orientation: landscape) and (pointer: coarse), (max-height: 520px) and (orientation: landscape){
+  #app{grid-template-columns:96px minmax(0,1fr) minmax(0,min(44%,380px));grid-template-rows:44px minmax(0,1fr);
+    grid-template-areas:"top top top" "lib view panel";height:100dvh}
+  #library{border-top:0;border-right:1px solid var(--line);min-height:0;min-width:0}
+  .lib-head{flex-direction:column;align-items:stretch;padding:4px;gap:4px;font-size:11px}
+  .lib-tools{flex-direction:column;gap:3px}
+  .lib-tools .chip{padding:3px 4px;text-align:center}
+  #strip{display:flex;flex-direction:column;overflow-y:auto;overflow-x:hidden;padding:6px;gap:6px;
+    scrollbar-width:thin;scrollbar-color:#6a6a72 transparent;overscroll-behavior-y:contain}
+  #strip::-webkit-scrollbar{width:5px;height:auto}
+  .thumb{width:100%;height:auto;aspect-ratio:1}
+  #panel{height:auto;border-left:1px solid var(--line);min-height:0}
+  .pgrid{grid-template-columns:repeat(3,1fr)}
 }
+/* touch sliders: the knob only moves when you grab it */
+.sl-track{position:relative;touch-action:pan-y}
+.touch .sl-track input[type=range]{pointer-events:none}
+.sl-track.dragging input[type=range]::-webkit-slider-thumb{transform:scale(1.25);box-shadow:0 0 0 6px rgba(242,163,58,.25)}
+.tab-head{display:flex;justify-content:flex-end;margin:2px 0 -6px}
