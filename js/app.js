@@ -43,7 +43,7 @@ const GROUPS = {
   light: { name: 'Light', keys: ['exposure', 'contrast', 'highlights', 'shadows', 'whites', 'blacks'] },
   color: { name: 'Color', keys: ['temp', 'tint', 'vibrance', 'saturation'] },
   fx: { name: 'Film effects (grain, halation, vignette…)', keys: ['grain', 'grainSize', 'grainRough', 'halation', 'bloom', 'fade', 'vignette', 'leak', 'leakSeed'] },
-  frame: { name: 'Border & date', keys: ['border', 'date'] },
+  frame: { name: 'Border & date', keys: ['border', 'date', 'edgeSeed'] },
   crop: { name: 'Crop & rotation', keys: ['crop'] },
 };
 
@@ -216,6 +216,8 @@ function borderPad(type, W, H) {
   const s = Math.min(W, H);
   switch (type) {
     case 'white': { const p = Math.round(s * 0.045); return { l: p, t: p, r: p, b: p, bg: '#f7f5f0' }; }
+    case 'scan': { const p = Math.round(s * 0.024); return { l: p, t: p, r: p, b: p, bg: '#fbfaf6' }; }
+    case 'scanblack': { const p = Math.round(s * 0.03); return { l: p, t: p, r: p, b: p, bg: '#0a0908' }; }
     case 'black': { const p = Math.round(s * 0.035); return { l: p, t: p, r: p, b: p, bg: '#0b0b0b' }; }
     case 'polaroid': { const p = Math.round(W * 0.06); return { l: p, t: p, r: p, b: Math.round(W * 0.24), bg: '#f3f0e8' }; }
     case '35mm': { const p = Math.round(s * 0.035), b = Math.round(H * 0.15); return { l: p, t: b, r: p, b, bg: '#0c0b0a' }; }
@@ -228,7 +230,8 @@ function compose(target, src, p, img) {
   if (target.width !== TW || target.height !== TH) { target.width = TW; target.height = TH; }
   const x = target.getContext('2d');
   if (pad.bg) { x.fillStyle = pad.bg; x.fillRect(0, 0, TW, TH); }
-  x.drawImage(src, pad.l, pad.t);
+  if (p.border === 'scan' || p.border === 'scanblack') drawScanEdge(x, src, pad.l, pad.t, W, H, hashStr((img && img.name) || 'x') + (p.edgeSeed || 1) * 7919, p.border === 'scanblack');
+  else x.drawImage(src, pad.l, pad.t);
   if (p.border === '35mm') {
     const band = pad.t, hw = band * 0.26, hh = band * 0.36, gap = hw * 1.25;
     x.fillStyle = '#d9d4cb';
@@ -249,6 +252,73 @@ function compose(target, src, p, img) {
     x.shadowBlur = 0;
   }
   return target;
+}
+// ---- film scan edge: irregular rounded frame with uneven burnt/dark rim ----
+function hashStr(str) { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
+function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+function noise1D(rand, octaves) {
+  // sum of random-phase sines over t in [0,1) (periodic so the outline closes cleanly)
+  const comps = octaves.map(([freq, amp]) => ({ f: freq, a: amp * (0.6 + 0.8 * rand()), ph: rand() * Math.PI * 2 }));
+  return t => comps.reduce((v, c) => v + c.a * Math.sin(t * Math.PI * 2 * c.f + c.ph), 0);
+}
+function framePoints(X, Y, W, H, r, n) {
+  // points (x,y,nx,ny) around a rounded rectangle, outward normals, ~n samples
+  const pts = [], per = 2 * (W + H - 4 * r) + 2 * Math.PI * r, step = per / n;
+  const seg = (x0, y0, x1, y1, nx, ny) => { const L = Math.hypot(x1 - x0, y1 - y0), k = Math.max(1, Math.round(L / step)); for (let i = 0; i < k; i++) { const t = i / k; pts.push([x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, nx, ny]); } };
+  const arc = (cx, cy, a0) => { const k = Math.max(2, Math.round(Math.PI * r / 2 / step)); for (let i = 0; i < k; i++) { const a = a0 + (i / k) * Math.PI / 2; pts.push([cx + Math.cos(a) * r, cy + Math.sin(a) * r, Math.cos(a), Math.sin(a)]); } };
+  seg(X + r, Y, X + W - r, Y, 0, -1); arc(X + W - r, Y + r, -Math.PI / 2);
+  seg(X + W, Y + r, X + W, Y + H - r, 1, 0); arc(X + W - r, Y + H - r, 0);
+  seg(X + W - r, Y + H, X + r, Y + H, 0, 1); arc(X + r, Y + H - r, Math.PI / 2);
+  seg(X, Y + H - r, X, Y + r, -1, 0); arc(X + r, Y + r, Math.PI);
+  return pts;
+}
+function pathFrom(x, pts, off) {
+  x.moveTo(pts[0][0] + pts[0][2] * off(0), pts[0][1] + pts[0][3] * off(0));
+  for (let i = 1; i < pts.length; i++) { const t = i / pts.length, o = off(t); x.lineTo(pts[i][0] + pts[i][2] * o, pts[i][1] + pts[i][3] * o); }
+  x.closePath();
+}
+function drawScanEdge(x, src, X, Y, W, H, seed, onBlack) {
+  const s = Math.min(W, H), rand = rng(seed), r = s * (0.012 + rand() * 0.01);
+  const pts = framePoints(X, Y, W, H, r, Math.min(1400, Math.max(240, Math.round((W + H) / 3))));
+  const edgeN = noise1D(rand, [[3, .0012], [11, .0008], [37, .0005], [97, .0003], [263, .00018], [641, .0001]]);   // outline wobble
+  const burnN = noise1D(rand, [[2, .005], [4, .004], [9, .003], [23, .002], [61, .0012], [173, .0006], [457, .0003]]); // rim thickness
+  const outer = t => s * edgeN(t) - s * 0.0015;
+  const inner = t => -s * Math.max(0.0006, 0.004 + burnN(t));
+  // photo clipped to the irregular outline
+  x.save(); x.beginPath(); pathFrom(x, pts, outer); x.clip();
+  x.drawImage(src, X, Y);
+  // soft darkening falloff inside the rim
+  x.save(); x.filter = `blur(${Math.max(1, s * 0.006)}px)`;
+  x.strokeStyle = 'rgba(20,14,8,0.55)'; x.lineWidth = s * 0.012;
+  x.beginPath(); pathFrom(x, pts, t => inner(t) - s * 0.002); x.stroke(); x.restore();
+  // occasional warm light-bleed patches along the edge
+  const nb = 2 + Math.floor(rand() * 3);
+  for (let i = 0; i < nb; i++) {
+    const pt = pts[Math.floor(rand() * pts.length)], rad = s * (0.05 + rand() * 0.1);
+    const g = x.createRadialGradient(pt[0], pt[1], 0, pt[0], pt[1], rad);
+    const a = 0.12 + rand() * 0.18;
+    g.addColorStop(0, `rgba(255,${150 + Math.floor(rand() * 60)},80,${a})`); g.addColorStop(1, 'rgba(255,160,80,0)');
+    x.fillStyle = g; x.globalCompositeOperation = 'screen'; x.fillRect(pt[0] - rad, pt[1] - rad, rad * 2, rad * 2); x.globalCompositeOperation = 'source-over';
+  }
+  // burnt patches creeping in from the rim
+  const nd = 6 + Math.floor(rand() * 6);
+  for (let i = 0; i < nd; i++) {
+    const pt = pts[Math.floor(rand() * pts.length)], rad = s * (0.015 + rand() * 0.035);
+    const cx = pt[0] - pt[2] * rad * 0.3, cy = pt[1] - pt[3] * rad * 0.3;
+    const g = x.createRadialGradient(cx, cy, 0, cx, cy, rad);
+    g.addColorStop(0, `rgba(14,9,5,${0.35 + rand() * 0.35})`); g.addColorStop(1, 'rgba(14,9,5,0)');
+    x.fillStyle = g; x.fillRect(cx - rad, cy - rad, rad * 2, rad * 2);
+  }
+  // the dark, uneven rim itself (film base edge)
+  x.beginPath(); pathFrom(x, pts, outer); pathFrom(x, pts.slice().reverse().map(q => q), t => inner(1 - t));
+  x.fillStyle = 'rgba(16,12,9,0.93)'; x.fill('evenodd');
+  x.save(); x.filter = `blur(${Math.max(0.6, s * 0.0015)}px)`;
+  x.strokeStyle = 'rgba(16,12,9,0.6)'; x.lineWidth = s * 0.002;
+  x.beginPath(); pathFrom(x, pts, inner); x.stroke(); x.restore();
+  x.restore();
+  // crisp scanner edge
+  x.save(); x.strokeStyle = onBlack ? 'rgba(60,50,40,0.5)' : 'rgba(30,24,18,0.55)'; x.lineWidth = Math.max(0.6, s * 0.0008);
+  x.beginPath(); pathFrom(x, pts, outer); x.stroke(); x.restore();
 }
 function roundRect(x, X, Y, w, h, r) { x.beginPath(); x.moveTo(X + r, Y); x.arcTo(X + w, Y, X + w, Y + h, r); x.arcTo(X + w, Y + h, X, Y + h, r); x.arcTo(X, Y + h, X, Y, r); x.arcTo(X, Y, X + w, Y, r); x.closePath(); }
 
@@ -561,6 +631,7 @@ function wire() {
   $('#btnResetSel').onclick = () => { if (confirm('Reset all edits for these photos?')) edit(p => Object.assign(p, cloneParams(DEFAULT_PARAMS)), 'Edits reset'); };
   $('#btnLeakSeed').onclick = () => edit(p => { p.leakSeed = Math.floor(Math.random() * 1000) + 1; if (!p.leak) p.leak = 40; });
   $$('#segBorder button').forEach(b => b.onclick = () => edit(p => { p.border = b.dataset.v; }));
+  $('#btnEdgeSeed').onclick = () => edit(p => { p.edgeSeed = Math.floor(Math.random() * 100000) + 2; if (!/^scan/.test(p.border)) p.border = 'scan'; });
   $('#chkDate').onchange = e => edit(p => { p.date = e.target.checked; });
   $$('#segRatio button').forEach(b => b.onclick = () => edit(p => { p.crop.ratio = b.dataset.v; p.crop.x = 0; p.crop.y = 0; }));
   $('#btnSwap').onclick = () => edit(p => { p.crop.swap = !p.crop.swap; });

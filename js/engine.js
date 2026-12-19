@@ -8,7 +8,7 @@ const DEFAULT_PARAMS = {
   grain: 0, grainSize: 30, grainRough: 50,
   halation: 0, bloom: 0, vignette: 0, leak: 0, leakSeed: 1,
   crop: { ratio: 'orig', swap: false, angle: 0, rot: 0, flip: false, zoom: 1, x: 0, y: 0 },
-  border: 'none', date: false,
+  border: 'none', date: false, edgeSeed: 1,
   match: null, // { exp, mul:[r,g,b] } from Auto Match
 };
 const cloneParams = p => JSON.parse(JSON.stringify(p));
