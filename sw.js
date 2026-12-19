@@ -1,4 +1,4 @@
-const CACHE = 'filmlab-v2';
+const CACHE = 'filmlab-v3';
 const FILES = ['./', './index.html', './css/style.css', './js/films.js', './js/engine.js', './js/exif.js', './js/app.js',
   './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES))); self.skipWaiting(); });
