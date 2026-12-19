@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#121212">
+<title>FilmLab</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="app">
+  <header id="topbar">
+    <div class="brand"><img src="icons/icon-192.png" alt=""><span>FilmLab</span></div>
+    <div class="tb-actions">
+      <label class="btn primary" title="Add photos (or drag &amp; drop them into the window)">
+        <span class="ico">＋</span><span class="lbl">Add photos</span>
+        <input id="fileInput" type="file" accept="image/*" multiple hidden>
+      </label>
+      <button class="btn icon" id="btnUndo" title="Undo (Ctrl+Z)" disabled>↶</button>
+      <button class="btn icon" id="btnRedo" title="Redo (Ctrl+Y)" disabled>↷</button>
+      <button class="btn" id="btnBefore" title="Hold to see the original (\ key)"><span class="ico">◐</span><span class="lbl">Original</span></button>
+      <button class="btn accent" id="btnExport" title="Export (Ctrl+E)" disabled><span class="ico">⇩</span><span class="lbl">Export</span></button>
+    </div>
+  </header>
+
+  <aside id="library">
+    <div class="lib-head">
+      <span id="libCount">0 photos</span>
+      <div class="lib-tools">
+        <button class="chip" id="btnSelAll" title="Select all (Ctrl+A)">Select all</button>
+        <button class="chip" id="btnSelNone">Deselect</button>
+        <button class="chip" id="btnRemove" title="Remove selected photos from the list">Remove</button>
+      </div>
+    </div>
+    <div id="strip"></div>
+  </aside>
+
+  <main id="viewer">
+    <div id="empty">
+      <div class="empty-card">
+        <div class="empty-ico">🎞</div>
+        <h2>Add photos to get started</h2>
+        <p>Pick one or many photos. Select several and turn on <b>Sync</b> — every edit is applied to all selected photos at once.</p>
+        <label class="btn primary big">＋ Choose photos<input id="fileInput2" type="file" accept="image/*" multiple hidden></label>
+        <p class="hint pc-only">Or drag &amp; drop photos here</p>
+      </div>
+    </div>
+    <canvas id="preview"></canvas>
+    <div id="beforeTag">ORIGINAL</div>
+    <div id="syncBar"></div>
+  </main>
+
+  <section id="panel">
+    <nav id="tabs">
+      <button data-tab="film" class="active">Film</button>
+      <button data-tab="adjust">Adjust</button>
+      <button data-tab="fx">Effects</button>
+      <button data-tab="crop">Crop</button>
+      <button data-tab="batch">Batch</button>
+    </nav>
+    <div id="tabBody">
+      <div class="tab" data-tab="film">
+        <div class="slider-row" data-key="filmAmt"></div>
+        <label class="check"><input type="checkbox" id="chkFilmFx" checked> Apply each film's recommended grain &amp; effects</label>
+        <div id="presetGroups"></div>
+        <div class="row-btns">
+          <button class="btn sm" id="btnSavePreset">＋ Save my preset</button>
+          <label class="btn sm">Import LUT (.cube)<input id="cubeInput" type="file" accept=".cube" multiple hidden></label>
+        </div>
+      </div>
+      <div class="tab" data-tab="adjust" hidden>
+        <h4>Light</h4>
+        <div class="slider-row" data-key="exposure"></div>
+        <div class="slider-row" data-key="contrast"></div>
+        <div class="slider-row" data-key="highlights"></div>
+        <div class="slider-row" data-key="shadows"></div>
+        <div class="slider-row" data-key="whites"></div>
+        <div class="slider-row" data-key="blacks"></div>
+        <h4>Color</h4>
+        <div class="slider-row" data-key="temp"></div>
+        <div class="slider-row" data-key="tint"></div>
+        <div class="slider-row" data-key="vibrance"></div>
+        <div class="slider-row" data-key="saturation"></div>
+      </div>
+      <div class="tab" data-tab="fx" hidden>
+        <h4>Film grain</h4>
+        <div class="slider-row" data-key="grain"></div>
+        <div class="slider-row" data-key="grainSize"></div>
+        <div class="slider-row" data-key="grainRough"></div>
+        <h4>Film light</h4>
+        <div class="slider-row" data-key="halation"></div>
+        <div class="slider-row" data-key="bloom"></div>
+        <div class="slider-row" data-key="fade"></div>
+        <div class="slider-row" data-key="vignette"></div>
+        <div class="slider-row" data-key="leak"></div>
+        <button class="btn sm" id="btnLeakSeed">↻ Move light leak</button>
+        <h4>Border &amp; date</h4>
+        <div class="seg" id="segBorder">
+          <button data-v="none">None</button><button data-v="white">White</button><button data-v="black">Black</button>
+          <button data-v="polaroid">Polaroid</button><button data-v="35mm">35mm frame</button>
+        </div>
+        <label class="check"><input type="checkbox" id="chkDate"> Film-camera date stamp (from EXIF)</label>
+      </div>
+      <div class="tab" data-tab="crop" hidden>
+        <h4>Aspect ratio</h4>
+        <div class="seg" id="segRatio">
+          <button data-v="orig">Original</button><button data-v="1:1">1:1</button><button data-v="4:5">4:5</button><button data-v="3:2">3:2</button>
+          <button data-v="4:3">4:3</button><button data-v="16:9">16:9</button><button data-v="9:16">9:16</button><button data-v="65:24">XPan</button>
+        </div>
+        <div class="row-btns">
+          <button class="btn sm" id="btnSwap">⇄ Swap orientation</button>
+          <button class="btn sm" id="btnRotL">⟲ Rotate left</button>
+          <button class="btn sm" id="btnRotR">⟳ Rotate right</button>
+          <button class="btn sm" id="btnFlip">⇋ Flip</button>
+        </div>
+        <div class="slider-row" data-key="crop.angle"></div>
+        <div class="slider-row" data-key="crop.zoom"></div>
+        <div class="slider-row" data-key="crop.x"></div>
+        <div class="slider-row" data-key="crop.y"></div>
+        <button class="btn sm" id="btnCropReset">Reset crop</button>
+      </div>
+      <div class="tab" data-tab="batch" hidden>
+        <div class="sync-card">
+          <label class="switch"><input type="checkbox" id="chkSync" checked><span></span></label>
+          <div><b>Sync edits</b><div class="muted" id="syncInfo">Select several photos to edit them together</div></div>
+        </div>
+        <p class="muted small">With sync on, every slider or preset you change is applied to <b>all selected photos</b>. Only the setting you just changed is applied — each photo keeps its other individual tweaks. To fine-tune a single photo, turn sync off.</p>
+        <h4>Copy edits</h4>
+        <div class="row-btns">
+          <button class="btn sm" id="btnCopy" title="Ctrl+C">⧉ Copy from current photo</button>
+          <button class="btn sm" id="btnPaste" title="Ctrl+V" disabled>📋 Paste to selected…</button>
+        </div>
+        <h4>Even out light &amp; color (Auto Match)</h4>
+        <p class="muted small">Uses the current photo as the reference and evens out the brightness and white balance of the selected photos, so a film preset looks consistent across the whole set.</p>
+        <div class="row-btns">
+          <button class="btn sm" id="btnMatch">◎ Auto Match selected</button>
+          <button class="btn sm" id="btnUnmatch">Remove Auto Match</button>
+        </div>
+        <h4>Other</h4>
+        <div class="row-btns">
+          <button class="btn sm" id="btnResetSel">Reset edits (selected photos)</button>
+        </div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<!-- Paste modal -->
+<div class="modal" id="pasteModal" hidden>
+  <div class="modal-card">
+    <h3>Paste edits</h3>
+    <p class="muted" id="pasteInfo"></p>
+    <div class="checks" id="pasteGroups"></div>
+    <div class="modal-actions"><button class="btn" data-close>Cancel</button><button class="btn accent" id="btnDoPaste">Paste</button></div>
+  </div>
+</div>
+
+<!-- Export modal -->
+<div class="modal" id="exportModal" hidden>
+  <div class="modal-card">
+    <h3>Export photos</h3>
+    <div class="form">
+      <label>Photos to export</label>
+      <div class="seg" id="segExpWhich"><button data-v="selected">Selected</button><button data-v="all">All</button><button data-v="current">Current photo</button></div>
+      <label>Format</label>
+      <div class="seg" id="segFormat"><button data-v="jpeg">JPG</button><button data-v="png">PNG</button><button data-v="webp">WebP</button></div>
+      <label>Quality: <span id="qVal">92</span></label>
+      <input type="range" id="expQuality" min="60" max="100" value="92">
+      <label>Size (long edge)</label>
+      <select id="expSize">
+        <option value="0">Original (full size)</option><option value="4096">4096 px</option><option value="3000">3000 px</option>
+        <option value="2048">2048 px</option><option value="1600">1600 px</option><option value="1080">1080 px (social media)</option>
+      </select>
+      <label>File name <span class="muted small">— {name} = original name, {n} = sequence number</span></label>
+      <input type="text" id="expName" value="{name}_film">
+      <label>Save to</label>
+      <div id="expDest"></div>
+    </div>
+    <div id="expProgress" hidden>
+      <div class="bar"><div id="expBar"></div></div>
+      <div class="muted small" id="expStatus"></div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn" data-close id="btnExpClose">Close</button>
+      <button class="btn" id="btnShare" hidden>Share / Save to Gallery</button>
+      <button class="btn accent" id="btnDoExport">Start export</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script src="js/films.js"></script>
+<script src="js/engine.js"></script>
+<script src="js/exif.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
