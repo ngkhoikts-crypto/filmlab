@@ -418,8 +418,9 @@ function applyUserPreset(u) {
 function buildSliders() {
   $$('.slider-row').forEach(row => {
     const key = row.dataset.key, d = SLIDERS[key];
-    row.innerHTML = `<div class="sl-head"><span class="name" title="Double-click to reset">${d.name}</span><span class="val"></span></div><input type="range" min="${d.min}" max="${d.max}" step="${d.step || 1}">`;
+    row.innerHTML = `<div class="sl-head"><span class="name" title="Double-click to reset">${d.name}</span><span class="val"></span></div><div class="sl-track"><input type="range" min="${d.min}" max="${d.max}" step="${d.step || 1}"></div>`;
     const inp = row.querySelector('input');
+    if (IS_TOUCH) touchSlider(row.querySelector('.sl-track'), inp, d);
     inp.addEventListener('input', () => {
       if (!active()) return;
       if (!S.gesture) { pushHistory(); S.gesture = true; }
@@ -431,6 +432,28 @@ function buildSliders() {
     row.querySelector('.val').addEventListener('dblclick', reset);
     inp.addEventListener('dblclick', reset);
   });
+}
+// On touch screens the knob moves only when the finger starts on it, and moves relative to the drag
+// (no jumping to where you touched), so scrolling the panel never changes a value by accident.
+function touchSlider(track, inp, d) {
+  let drag = null;
+  const step = d.step || 1;
+  track.addEventListener('pointerdown', e => {
+    const r = inp.getBoundingClientRect(), knob = 22;
+    const v = parseFloat(inp.value), frac = (v - d.min) / (d.max - d.min);
+    const kx = r.left + knob / 2 + frac * (r.width - knob);
+    if (Math.abs(e.clientX - kx) > 26) return;          // not on the knob: ignore (lets the page scroll)
+    drag = { id: e.pointerId, x0: e.clientX, v0: v, w: r.width - knob };
+    track.setPointerCapture(e.pointerId); track.classList.add('dragging'); e.preventDefault();
+  });
+  track.addEventListener('pointermove', e => {
+    if (!drag || e.pointerId !== drag.id) return;
+    let v = drag.v0 + (e.clientX - drag.x0) / drag.w * (d.max - d.min);
+    v = Math.round(v / step) * step; v = Math.max(d.min, Math.min(d.max, +v.toFixed(4)));
+    if (v !== parseFloat(inp.value)) { inp.value = v; inp.dispatchEvent(new Event('input')); }
+  });
+  const end = e => { if (!drag || e.pointerId !== drag.id) return; drag = null; track.classList.remove('dragging'); inp.dispatchEvent(new Event('change')); };
+  track.addEventListener('pointerup', end); track.addEventListener('pointercancel', end);
 }
 function setParam(key, v) {
   const ts = targets();
@@ -629,6 +652,8 @@ function wire() {
   $('#btnMatch').onclick = autoMatch;
   $('#btnUnmatch').onclick = () => edit(p => { p.match = null; }, 'Auto Match removed');
   $('#btnResetSel').onclick = () => { if (confirm('Reset all edits for these photos?')) edit(p => Object.assign(p, cloneParams(DEFAULT_PARAMS)), 'Edits reset'); };
+  $('#btnResetAdjust').onclick = () => edit(p => { for (const k of [...GROUPS.light.keys, ...GROUPS.color.keys]) p[k] = DEFAULT_PARAMS[k]; }, 'Adjustments reset');
+  $('#btnResetFx').onclick = () => edit(p => { for (const k of [...GROUPS.fx.keys, ...GROUPS.frame.keys]) p[k] = DEFAULT_PARAMS[k]; }, 'Effects reset');
   $('#btnLeakSeed').onclick = () => edit(p => { p.leakSeed = Math.floor(Math.random() * 1000) + 1; if (!p.leak) p.leak = 40; });
   $$('#segBorder button').forEach(b => b.onclick = () => edit(p => { p.border = b.dataset.v; }));
   $('#btnEdgeSeed').onclick = () => edit(p => { p.edgeSeed = Math.floor(Math.random() * 100000) + 2; if (!/^scan/.test(p.border)) p.border = 'scan'; });
@@ -682,6 +707,7 @@ function wire() {
 }
 
 async function main() {
+  if (IS_TOUCH) document.body.classList.add('touch');
   buildSliders(); wire(); updateControls(); updateLib();
   await initLuts();
   buildPresetPanel();
